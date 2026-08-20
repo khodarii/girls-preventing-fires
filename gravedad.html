@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Medición de Gravedad de Incendios</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.7.1/dist/leaflet.css" />
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        
+        header {
+            background-color: #8b2ba3;
+            color: white;
+            padding: 1.5rem;
+            text-align: center;
+            border-radius: 8px 8px 0 0;
+            margin-bottom: 20px;
+        }
+        
+        h1 {
+            font-size: 1.8rem;
+        }
+        
+        .back-button {
+            display: inline-block;
+            margin-bottom: 1rem;
+            color: #8b2ba3;
+            text-decoration: none;
+            font-weight: bold;
+        }
+        
+        .card {
+            background: white;
+            border-radius: 8px;
+            padding: 20px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            margin-bottom: 20px;
+        }
+        
+        .input-group {
+            margin-bottom: 15px;
+        }
+        
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+            color: #333;
+        }
+        
+        input, select {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-size: 1rem;
+        }
+        
+        button {
+            background-color: #8b2ba3;
+            color: white;
+            border: none;
+            padding: 12px 20px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 1rem;
+            width: 100%;
+            transition: background-color 0.3s;
+        }
+        
+        button:hover {
+            background-color: #8b2ba3;
+        }
+        
+        #fire-map {
+            height: 350px;
+            width: 100%;
+            margin: 20px 0;
+            border-radius: 8px;
+            display: none;
+        }
+        
+        #fire-result {
+            margin-top: 20px;
+            padding: 20px;
+            background-color: #f9f9f9;
+            border-radius: 8px;
+            border-left: 4px solid #8b2ba3;
+        }
+        
+        .severity-indicator {
+            height: 20px;
+            background: linear-gradient(to right, #27ae60, #f39c12, #e74c3c);
+            border-radius: 10px;
+            margin: 15px 0;
+            position: relative;
+        }
+        
+        .severity-marker {
+            position: absolute;
+            top: -5px;
+            width: 10px;
+            height: 30px;
+            background-color: #2c3e50;
+            transform: translateX(-50%);
+        }
+        
+        .severity-critical {
+            color: #e74c3c;
+            font-weight: bold;
+        }
+        
+        .severity-high {
+            color: #f39c12;
+            font-weight: bold;
+        }
+        
+        .severity-medium {
+            color: #f1c40f;
+            font-weight: bold;
+        }
+        
+        .severity-low {
+            color: #27ae60;
+            font-weight: bold;
+        }
+        
+        .loading {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 3px solid rgba(0,0,0,.3);
+            border-radius: 50%;
+            border-top-color: #e74c3c;
+            animation: spin 1s ease-in-out infinite;
+            margin-right: 10px;
+        }
+        
+        .hidden {
+            display: none;
+        }
+        
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <a href="index.html" class="back-button">← Volver al inicio</a>
+    
+    <header>
+        <h1>Medición de Gravedad de Incendios</h1>
+    </header>
+    
+    <div class="card">
+        <div class="input-group">
+            <label for="fire-latitude">Latitud del incendio:</label>
+            <input type="text" id="fire-latitude" placeholder="Ej: 40.7128">
+        </div>
+        
+        <div class="input-group">
+            <label for="fire-longitude">Longitud del incendio:</label>
+            <input type="text" id="fire-longitude" placeholder="Ej: -74.0060">
+        </div>
+        
+        <div class="input-group">
+            <label for="fire-area">Área afectada (hectáreas):</label>
+            <input type="number" id="fire-area" placeholder="Ej: 50">
+        </div>
+        
+        <div class="input-group">
+            <label for="fire-duration">Duración (horas):</label>
+            <input type="number" id="fire-duration" placeholder="Ej: 12">
+        </div>
+        
+        <div class="input-group">
+            <label for="fire-type">Tipo de vegetación principal:</label>
+            <select id="fire-type">
+                <option value="bosque">Bosque</option>
+                <option value="sabana">Sabana</option>
+                <option value="matorral">Matorral</option>
+                <option value="selva">Selva</option>
+            </select>
+        </div>
+        
+        <button onclick="evaluarGravedad()" id="evaluate-btn">
+            <span id="evaluate-text">Evaluar Gravedad</span>
+            <span id="evaluate-loading" class="loading hidden"></span>
+        </button>
+    </div>
+    
+    <div id="fire-map" class="hidden"></div>
+    
+    <div id="fire-result" class="hidden">
+        <h3>Evaluación de Gravedad:</h3>
+        <p id="fire-severity">Nivel de gravedad: <span>--</span></p>
+        
+        <div class="severity-indicator">
+            <div class="severity-marker" id="severity-marker" style="left: 0%;"></div>
+        </div>
+        
+        <p id="fire-recommendations">Recomendaciones: --</p>
+        <p id="fire-details">Detalles: --</p>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.7.1/dist/leaflet.js"></script>
+    <script>
+        let fireMap, fireMarker, fireCircle;
+        
+        async function evaluarGravedad() {
+            const lat = parseFloat(document.getElementById("fire-latitude").value);
+            const lng = parseFloat(document.getElementById("fire-longitude").value);
+            const area = parseFloat(document.getElementById("fire-area").value);
+            const duracion = parseFloat(document.getElementById("fire-duration").value);
+            const tipoVegetacion = document.getElementById("fire-type").value;
+            
+            if (isNaN(lat) || isNaN(lng) || isNaN(area) || isNaN(duracion)) {
+                alert("Por favor completa todos los campos con valores válidos");
+                return;
+            }
+            
+            try {
+                document.getElementById("evaluate-text").style.display = "none";
+                document.getElementById("evaluate-loading").classList.remove("hidden");
+                document.getElementById("evaluate-btn").disabled = true;
+                
+                if (!fireMap) {
+                    fireMap = L.map('fire-map').setView([lat, lng], 10);
+                    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+                    }).addTo(fireMap);
+                    
+                    fireMarker = L.marker([lat, lng], {
+                        icon: L.divIcon({
+                            className: 'fire-icon',
+                            html: '🔥',
+                            iconSize: [30, 30]
+                        })
+                    }).addTo(fireMap);
+                } else {
+                    fireMap.setView([lat, lng], 10);
+                    fireMarker.setLatLng([lat, lng]);
+                }
+                
+                // Calcular radio del área afectada (en metros)
+                const areaRadius = Math.sqrt(area * 10000 / Math.PI);
+                
+                if (fireCircle) {
+                    fireCircle.setLatLng([lat, lng]);
+                    fireCircle.setRadius(areaRadius);
+                } else {
+                    fireCircle = L.circle([lat, lng], {
+                        radius: areaRadius,
+                        color: '#e74c3c',
+                        fillColor: '#f03',
+                        fillOpacity: 0.5
+                    }).addTo(fireMap);
+                }
+                
+                document.getElementById("fire-map").classList.remove("hidden");
+                
+                // Obtener datos climáticos
+                const clima = await obtenerClima(lat, lng);
+                
+                // Calcular gravedad
+                const gravedad = calcularGravedadIncendio(area, duracion, tipoVegetacion, clima.temperatura, clima.viento);
+                
+                // Mostrar resultados
+                mostrarResultadoGravedad(gravedad);
+                document.getElementById("severity-marker").style.left = `${gravedad.porcentaje}%`;
+                
+            } catch (error) {
+                console.error("Error:", error);
+                alert("Ocurrió un error al evaluar la gravedad del incendio. Intenta nuevamente.");
+            } finally {
+                document.getElementById("evaluate-text").style.display = "inline-block";
+                document.getElementById("evaluate-loading").classList.add("hidden");
+                document.getElementById("evaluate-btn").disabled = false;
+                document.getElementById("fire-result").classList.remove("hidden");
+            }
+        }
+        
+        function mostrarResultadoGravedad(gravedad) {
+            const severityElement = document.getElementById("fire-severity").querySelector("span");
+            const recommendationsElement = document.getElementById("fire-recommendations");
+            const detailsElement = document.getElementById("fire-details");
+            
+            severityElement.textContent = `${gravedad.nivel} (${gravedad.porcentaje}%)`;
+            severityElement.className = `severity-${gravedad.nivel.toLowerCase()}`;
+            
+            recommendationsElement.textContent = gravedad.recomendaciones;
+            
+            detailsElement.textContent = `Factores: Área (${Math.round(gravedad.factores.area * 100)}%), ` +
+                                       `Duración (${Math.round(gravedad.factores.duracion * 100)}%), ` +
+                                       `Vegetación (${Math.round(gravedad.factores.vegetacion * 100)}%), ` +
+                                       `Clima (${Math.round(gravedad.factores.clima * 100)}%)`;
+        }
+        
+        async function obtenerClima(lat, lng) {
+            const apiKey = "638c3fdb7feb2ad06d72fc16f52d5ed6";
+            const response = await fetch(`https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lng}&appid=${apiKey}&units=metric&lang=es`);
+            const data = await response.json();
+            
+            if (data.cod !== 200) {
+                throw new Error(data.message || "Error al obtener datos climáticos");
+            }
+            
+            return {
+                temperatura: data.main.temp,
+                viento: data.wind.speed * 3.6
+            };
+        }
+        
+        function calcularGravedadIncendio(area, duracion, tipoVegetacion, temperatura, viento) {
+            // Factores de ponderación
+            const pesoArea = 0.4;
+            const pesoDuracion = 0.3;
+            const pesoVegetacion = 0.2;
+            const pesoClima = 0.1;
+            
+            // Normalización de valores
+            const areaNorm = Math.min(area / 100, 1);
+            const duracionNorm = Math.min(duracion / 24, 1);
+            
+            // Puntos por tipo de vegetación
+            const vegetacionPoints = {
+                'bosque': 0.9,
+                'sabana': 0.8,
+                'matorral': 0.6,
+                'selva': 0.4
+            };
+            
+            // Puntos por condiciones climáticas
+            const climaPoints = (temperatura > 25 && viento > 15) ? 0.9 : 
+                              (temperatura > 20 || viento > 10) ? 0.6 : 0.3;
+            
+            // Cálculo de gravedad
+            const gravedad = (areaNorm * pesoArea) + 
+                           (duracionNorm * pesoDuracion) + 
+                           (vegetacionPoints[tipoVegetacion] * pesoVegetacion) + 
+                           (climaPoints * pesoClima);
+            
+            // Convertir a porcentaje
+            const porcentaje = Math.round(gravedad * 100);
+            
+            // Determinar nivel de gravedad
+            let nivel, recomendaciones;
+            
+            if (porcentaje >= 80) {
+                nivel = "CRITICAL";
+                recomendaciones = "Evacuación inmediata. Solicitar apoyo aéreo y refuerzos nacionales. Posible amenaza a zonas pobladas.";
+            } else if (porcentaje >= 60) {
+                nivel = "HIGH";
+                recomendaciones = "Movilizar todos los recursos disponibles. Alertar a comunidades cercanas. Preparar planes de evacuación.";
+            } else if (porcentaje >= 40) {
+                nivel = "MEDIUM";
+                recomendaciones = "Desplegar brigadas terrestres. Monitorear evolución constantemente. Alertar a autoridades locales.";
+            } else if (porcentaje >= 20) {
+                nivel = "LOW";
+                recomendaciones = "Contención con recursos locales. Mantener vigilancia. Reportar periódicamente.";
+            } else {
+                nivel = "MINIMAL";
+                recomendaciones = "Vigilancia rutinaria. No se requieren acciones especiales.";
+            }
+            
+            return {
+                porcentaje,
+                nivel,
+                recomendaciones,
+                factores: {
+                    area: areaNorm,
+                    duracion: duracionNorm,
+                    vegetacion: vegetacionPoints[tipoVegetacion],
+                    clima: climaPoints
+                }
+            };
+        }
+    </script>
+</body>
+</html>
